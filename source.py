@@ -1,6 +1,15 @@
 import decman
+import decman.plugins.pacman
+import decman.plugins.systemd
+import decman.plugins.aur
 from decman import Module
-from decman.plugins import pacman, aur, systemd
+
+# decman.plugins is a dict (shadows the package), so reach submodules via sys.modules.
+# Attach decorator functions to the decman module object so class bodies can find them
+# (decman is in exec's globals; class body name lookups only see globals, not exec locals).
+decman.packages     = sys.modules['decman.plugins.pacman'].packages
+decman.units        = sys.modules['decman.plugins.systemd'].units
+decman.aur_packages = sys.modules['decman.plugins.aur'].packages
 
 # ══════════════════════════════════════════════════════════════════
 # DECMAN SOURCE — Nico's Arch (EndeavourOS) system declaration
@@ -14,7 +23,7 @@ class Base(Module):
     def __init__(self):
         super().__init__("base")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "base", "base-devel", "linux", "linux-firmware", "linux-headers",
@@ -27,7 +36,7 @@ class Base(Module):
             "diffutils", "which", "perl",
         }
 
-    @systemd.units
+    @decman.units
     def units(self) -> set[str]:
         return {"fstrim.timer"}
 
@@ -37,7 +46,7 @@ class EndeavourOS(Module):
     def __init__(self):
         super().__init__("endeavouros")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "endeavouros-branding", "endeavouros-keyring", "endeavouros-mirrorlist",
@@ -54,7 +63,7 @@ class KDE(Module):
     def __init__(self):
         super().__init__("kde")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             # Core Plasma
@@ -79,7 +88,7 @@ class KDE(Module):
             "libgsf", "libopenraw",
         }
 
-    @systemd.units
+    @decman.units
     def units(self) -> set[str]:
         return {"sddm.service"}
 
@@ -89,7 +98,7 @@ class Audio(Module):
     def __init__(self):
         super().__init__("audio")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "pipewire-alsa", "pipewire-jack", "pipewire-pulse",
@@ -104,11 +113,12 @@ class Network(Module):
     def __init__(self):
         super().__init__("network")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "networkmanager", "networkmanager-openconnect", "networkmanager-openvpn",
             "iwd", "modemmanager", "usb_modeswitch", "xl2tpd",
+            "bluez-utils",
             "dnsmasq", "nss-mdns", "ntp",
             "firewalld", "firewall-applet", "iptables-nft",
             "openssh", "wget", "whois", "bind",
@@ -116,7 +126,7 @@ class Network(Module):
             "wireless-regdb", "ethtool", "inetutils", "netctl",
         }
 
-    @systemd.units
+    @decman.units
     def units(self) -> set[str]:
         return {
             "NetworkManager.service",
@@ -130,7 +140,7 @@ class Storage(Module):
     def __init__(self):
         super().__init__("storage")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "btrfs-progs", "dosfstools", "e2fsprogs", "exfatprogs",
@@ -145,7 +155,7 @@ class IntelHW(Module):
     def __init__(self):
         super().__init__("intel_hw")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "intel-media-driver", "libva-intel-driver", "vulkan-intel",
@@ -155,7 +165,7 @@ class IntelHW(Module):
             "fwupd",
         }
 
-    @aur.packages
+    @decman.aur_packages
     def aur_pkgs(self) -> set[str]:
         return {"intel-ivsc-firmware"}
 
@@ -165,7 +175,7 @@ class Fonts(Module):
     def __init__(self):
         super().__init__("fonts")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "cantarell-fonts",
@@ -180,10 +190,11 @@ class Development(Module):
     def __init__(self):
         super().__init__("development")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "git", "cmake", "meld",
+            "go",
             "emacs",
             "python", "python-pip", "python-packaging", "python-jinja",
             "python-jedi", "python-defusedxml", "python-openpyxl",
@@ -196,11 +207,12 @@ class Apps(Module):
     def __init__(self):
         super().__init__("apps")
 
-    @pacman.packages
+    @decman.packages
     def pkgs(self) -> set[str]:
         return {
             "firefox",
             "foot", "xfce4-terminal", "xterm",
+            "github-cli",
             "glances", "duf", "tldr",
             "unrar", "unzip",
             "xclip", "xdotool",
@@ -222,7 +234,7 @@ class Apps(Module):
             "texlive-basic", "texlive-latexextra", "texlive-latexrecommended",
         }
 
-    @aur.packages
+    @decman.aur_packages
     def aur_pkgs(self) -> set[str]:
         return {
             "brave-bin",
@@ -236,7 +248,13 @@ class Apps(Module):
 # ══════════════════════════════════════════════════════════════════
 # ENABLE MODULES
 # ══════════════════════════════════════════════════════════════════
-decman.enabled_modules = [
+# yay is self-managed — tell both plugins to leave it alone
+if decman.aur:
+    decman.aur.ignored_packages.add("yay")
+if decman.pacman:
+    decman.pacman.ignored_packages.add("yay")
+
+decman.modules = [
     Base(),
     EndeavourOS(),
     KDE(),
